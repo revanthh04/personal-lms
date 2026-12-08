@@ -1,0 +1,600 @@
+// Mirrors the PostgreSQL application tables. SQL migrations own constraints and indexes.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+model AiUsage {
+  id String @id(map: "ai_usage_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  mode String
+  model String
+  input_tokens Int?
+  output_tokens Int?
+  estimated_cost_usd Decimal? @db.Decimal(14,8)
+  status String
+  rel_user_id User @relation("ai_usage_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "ai_usage_user_id_fkey")
+  @@map("ai_usage")
+}
+
+model AssessmentAnswer {
+  attempt_id String
+  problem_id String
+  response String
+  rel_attempt_id AssessmentAttempt @relation("assessment_answers_attempt_id_fkey", fields: [attempt_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assessment_answers_attempt_id_fkey")
+  rel_problem_id Problem @relation("assessment_answers_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "assessment_answers_problem_id_fkey")
+  @@id([attempt_id, problem_id], map: "assessment_answers_pkey")
+  @@map("assessment_answers")
+}
+
+model AssessmentAttempt {
+  id String @id(map: "assessment_attempts_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  assessment_id String
+  user_id String
+  attempt_number Int
+  started_at DateTime @default(now()) @db.Timestamptz(6)
+  expires_at DateTime @db.Timestamptz(6)
+  submitted_at DateTime? @db.Timestamptz(6)
+  score Int?
+  feedback String?
+  rel_assessment_id Assessment @relation("assessment_attempts_assessment_id_fkey", fields: [assessment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assessment_attempts_assessment_id_fkey")
+  rel_user_id User @relation("assessment_attempts_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assessment_attempts_user_id_fkey")
+  from_assessment_answers_attempt_id_fkey AssessmentAnswer[] @relation("assessment_answers_attempt_id_fkey")
+  @@unique([assessment_id, user_id, attempt_number], map: "assessment_attempts_assessment_id_user_id_attempt_number_key")
+  @@map("assessment_attempts")
+}
+
+model AssessmentQuestion {
+  assessment_id String
+  problem_id String
+  position Int
+  rel_assessment_id Assessment @relation("assessment_questions_assessment_id_fkey", fields: [assessment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assessment_questions_assessment_id_fkey")
+  rel_problem_id Problem @relation("assessment_questions_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "assessment_questions_problem_id_fkey")
+  @@unique([assessment_id, position], map: "assessment_questions_assessment_id_position_key")
+  @@id([assessment_id, problem_id], map: "assessment_questions_pkey")
+  @@map("assessment_questions")
+}
+
+model Assessment {
+  id String @id(map: "assessments_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  cohort_id String
+  title String
+  due_at DateTime @db.Timestamptz(6)
+  duration_minutes Int
+  max_attempts Int
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_cohort_id Cohort @relation("assessments_cohort_id_fkey", fields: [cohort_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assessments_cohort_id_fkey")
+  from_assessment_attempts_assessment_id_fkey AssessmentAttempt[] @relation("assessment_attempts_assessment_id_fkey")
+  from_assessment_questions_assessment_id_fkey AssessmentQuestion[] @relation("assessment_questions_assessment_id_fkey")
+  @@map("assessments")
+}
+
+model AssignmentSubmission {
+  id String @id(map: "assignment_submissions_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  assignment_id String
+  user_id String
+  response String
+  submitted_at DateTime @default(now()) @db.Timestamptz(6)
+  score Int?
+  feedback String?
+  graded_at DateTime? @db.Timestamptz(6)
+  rel_assignment_id Assignment @relation("assignment_submissions_assignment_id_fkey", fields: [assignment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assignment_submissions_assignment_id_fkey")
+  rel_user_id User @relation("assignment_submissions_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assignment_submissions_user_id_fkey")
+  @@unique([assignment_id, user_id], map: "assignment_submissions_assignment_id_user_id_key")
+  @@map("assignment_submissions")
+}
+
+model Assignment {
+  id String @id(map: "assignments_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  cohort_id String
+  problem_id String
+  title String
+  instructions String @default("")
+  due_at DateTime @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_cohort_id Cohort @relation("assignments_cohort_id_fkey", fields: [cohort_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "assignments_cohort_id_fkey")
+  rel_problem_id Problem @relation("assignments_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "assignments_problem_id_fkey")
+  from_assignment_submissions_assignment_id_fkey AssignmentSubmission[] @relation("assignment_submissions_assignment_id_fkey")
+  @@map("assignments")
+}
+
+model AuditLog {
+  id String @id(map: "audit_logs_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  actor_id String?
+  action String
+  entity_type String
+  entity_id String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_actor_id User? @relation("audit_logs_actor_id_fkey", fields: [actor_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "audit_logs_actor_id_fkey")
+  @@map("audit_logs")
+}
+
+model AuthLimit {
+  key String @id(map: "auth_limits_pkey")
+  hits Int
+  resets_at DateTime @db.Timestamptz(6)
+  @@map("auth_limits")
+}
+
+model AuthSession {
+  token_hash String @id(map: "auth_sessions_pkey")
+  user_id String
+  expires_at DateTime @db.Timestamptz(6)
+  rel_user_id User @relation("auth_sessions_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "auth_sessions_user_id_fkey")
+  @@map("auth_sessions")
+}
+
+model Bookmark {
+  user_id String
+  problem_id String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_problem_id Problem @relation("bookmarks_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "bookmarks_problem_id_fkey")
+  rel_user_id User @relation("bookmarks_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "bookmarks_user_id_fkey")
+  @@id([user_id, problem_id], map: "bookmarks_pkey")
+  @@map("bookmarks")
+}
+
+model CodeDraft {
+  user_id String
+  problem_id String
+  language String
+  code String
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_problem_id Problem @relation("code_drafts_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "code_drafts_problem_id_fkey")
+  rel_user_id User @relation("code_drafts_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "code_drafts_user_id_fkey")
+  @@id([user_id, problem_id, language], map: "code_drafts_pkey")
+  @@map("code_drafts")
+}
+
+model CodeSubmission {
+  id String @id(map: "code_submissions_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  problem_id String
+  language String
+  code String
+  mode String
+  status String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  completed_at DateTime? @db.Timestamptz(6)
+  rel_problem_id Problem @relation("code_submissions_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "code_submissions_problem_id_fkey")
+  rel_user_id User @relation("code_submissions_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "code_submissions_user_id_fkey")
+  from_submission_results_submission_id_fkey SubmissionResult[] @relation("submission_results_submission_id_fkey")
+  @@map("code_submissions")
+}
+
+model Cohort {
+  id String @id(map: "cohorts_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  course_id String
+  name String
+  rel_course_id Course @relation("cohorts_course_id_fkey", fields: [course_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "cohorts_course_id_fkey")
+  from_assessments_cohort_id_fkey Assessment[] @relation("assessments_cohort_id_fkey")
+  from_assignments_cohort_id_fkey Assignment[] @relation("assignments_cohort_id_fkey")
+  from_enrollments_cohort_id_fkey Enrollment[] @relation("enrollments_cohort_id_fkey")
+  @@unique([course_id, name], map: "cohorts_course_id_name_key")
+  @@map("cohorts")
+}
+
+model CourseLesson {
+  id String @id(map: "course_lessons_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  course_id String
+  folder_id String?
+  title String
+  body String
+  published_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_course_id Course @relation("course_lessons_course_id_fkey", fields: [course_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "course_lessons_course_id_fkey")
+  rel_folder_id LessonFolder? @relation("course_lessons_folder_id_course_id_fkey", fields: [folder_id, course_id], references: [id, course_id], onDelete: Cascade, onUpdate: NoAction, map: "course_lessons_folder_id_course_id_fkey")
+  @@map("course_lessons")
+}
+
+model CourseRoadmap {
+  course_id String
+  roadmap_id String @id(map: "course_roadmaps_pkey")
+  rel_course_id Course @relation("course_roadmaps_course_id_fkey", fields: [course_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "course_roadmaps_course_id_fkey")
+  rel_roadmap_id Roadmap @relation("course_roadmaps_roadmap_id_fkey", fields: [roadmap_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "course_roadmaps_roadmap_id_fkey")
+  @@map("course_roadmaps")
+}
+
+model Course {
+  id String @id(map: "courses_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  teacher_id String
+  title String
+  description String @default("")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_teacher_id User @relation("courses_teacher_id_fkey", fields: [teacher_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "courses_teacher_id_fkey")
+  from_cohorts_course_id_fkey Cohort[] @relation("cohorts_course_id_fkey")
+  from_course_lessons_course_id_fkey CourseLesson[] @relation("course_lessons_course_id_fkey")
+  from_course_roadmaps_course_id_fkey CourseRoadmap[] @relation("course_roadmaps_course_id_fkey")
+  from_lesson_folders_course_id_fkey LessonFolder[] @relation("lesson_folders_course_id_fkey")
+  @@map("courses")
+}
+
+model Enrollment {
+  cohort_id String
+  user_id String
+  enrolled_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_cohort_id Cohort @relation("enrollments_cohort_id_fkey", fields: [cohort_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "enrollments_cohort_id_fkey")
+  rel_user_id User @relation("enrollments_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "enrollments_user_id_fkey")
+  @@id([cohort_id, user_id], map: "enrollments_pkey")
+  @@map("enrollments")
+}
+
+model ImportJob {
+  id String @id(map: "import_jobs_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  admin_id String?
+  roadmap_id String?
+  record_count Int
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_admin_id User? @relation("import_jobs_admin_id_fkey", fields: [admin_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "import_jobs_admin_id_fkey")
+  rel_roadmap_id Roadmap? @relation("import_jobs_roadmap_id_fkey", fields: [roadmap_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "import_jobs_roadmap_id_fkey")
+  @@map("import_jobs")
+}
+
+model IntegrationConnection {
+  id String @id(map: "integration_connections_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  name String
+  base_url String @unique(map: "integration_connections_base_url_key")
+  enabled Boolean @default(true)
+  created_by String?
+  rel_created_by User? @relation("integration_connections_created_by_fkey", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "integration_connections_created_by_fkey")
+  @@map("integration_connections")
+}
+
+model InterviewSession {
+  id String @id(map: "interview_sessions_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  problem_id String
+  started_at DateTime @default(now()) @db.Timestamptz(6)
+  due_at DateTime @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+  reasoning String?
+  complexity String?
+  edge_cases String?
+  rel_problem_id Problem @relation("interview_sessions_problem_id_fkey", fields: [problem_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "interview_sessions_problem_id_fkey")
+  rel_user_id User @relation("interview_sessions_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "interview_sessions_user_id_fkey")
+  @@map("interview_sessions")
+}
+
+model LessonFolder {
+  id String @id(map: "lesson_folders_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  course_id String
+  title String
+  rel_course_id Course @relation("lesson_folders_course_id_fkey", fields: [course_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "lesson_folders_course_id_fkey")
+  from_course_lessons_folder_id_course_id_fkey CourseLesson[] @relation("course_lessons_folder_id_course_id_fkey")
+  @@unique([course_id, title], map: "lesson_folders_course_id_title_key")
+  @@unique([id, course_id], map: "lesson_folders_id_course_id_key")
+  @@map("lesson_folders")
+}
+
+model Lesson {
+  id String @id(map: "lessons_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  topic_id String
+  title String
+  body String
+  position Int @default(0)
+  rel_topic_id Topic @relation("lessons_topic_id_fkey", fields: [topic_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "lessons_topic_id_fkey")
+  @@unique([topic_id, position], map: "lessons_topic_id_position_key")
+  @@map("lessons")
+}
+
+model NotificationPreference {
+  user_id String @id(map: "notification_preferences_pkey")
+  in_app Boolean @default(true)
+  rel_user_id User @relation("notification_preferences_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "notification_preferences_user_id_fkey")
+  @@map("notification_preferences")
+}
+
+model ProblemSource {
+  id String @id(map: "problem_sources_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  problem_id String
+  name String
+  url String
+  rel_problem_id Problem @relation("problem_sources_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "problem_sources_problem_id_fkey")
+  @@unique([problem_id, url], map: "problem_sources_problem_id_url_key")
+  @@map("problem_sources")
+}
+
+model ProblemTag {
+  problem_id String
+  tag String
+  rel_problem_id Problem @relation("problem_tags_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "problem_tags_problem_id_fkey")
+  @@id([problem_id, tag], map: "problem_tags_pkey")
+  @@map("problem_tags")
+}
+
+model ProblemTestCase {
+  id String @id(map: "problem_test_cases_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  problem_id String
+  position Int
+  stdin String
+  expected_output String
+  is_hidden Boolean @default(true)
+  rel_problem_id Problem @relation("problem_test_cases_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "problem_test_cases_problem_id_fkey")
+  @@unique([problem_id, position], map: "problem_test_cases_problem_id_position_key")
+  @@map("problem_test_cases")
+}
+
+model Problem {
+  id String @id(map: "problems_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  slug String @unique(map: "problems_slug_key")
+  title String
+  description String @default("")
+  topic_id String
+  difficulty String
+  kind String @default("external")
+  estimated_minutes Int @default(20)
+  starter_java String @default("")
+  starter_python String @default("")
+  starter_cpp String @default("")
+  rel_topic_id Topic @relation("problems_topic_id_fkey", fields: [topic_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "problems_topic_id_fkey")
+  from_assessment_answers_problem_id_fkey AssessmentAnswer[] @relation("assessment_answers_problem_id_fkey")
+  from_assessment_questions_problem_id_fkey AssessmentQuestion[] @relation("assessment_questions_problem_id_fkey")
+  from_assignments_problem_id_fkey Assignment[] @relation("assignments_problem_id_fkey")
+  from_bookmarks_problem_id_fkey Bookmark[] @relation("bookmarks_problem_id_fkey")
+  from_code_drafts_problem_id_fkey CodeDraft[] @relation("code_drafts_problem_id_fkey")
+  from_code_submissions_problem_id_fkey CodeSubmission[] @relation("code_submissions_problem_id_fkey")
+  from_interview_sessions_problem_id_fkey InterviewSession[] @relation("interview_sessions_problem_id_fkey")
+  from_problem_sources_problem_id_fkey ProblemSource[] @relation("problem_sources_problem_id_fkey")
+  from_problem_tags_problem_id_fkey ProblemTag[] @relation("problem_tags_problem_id_fkey")
+  from_problem_test_cases_problem_id_fkey ProblemTestCase[] @relation("problem_test_cases_problem_id_fkey")
+  from_question_authors_problem_id_fkey QuestionAuthor? @relation("question_authors_problem_id_fkey")
+  from_revision_schedules_problem_id_fkey RevisionSchedule[] @relation("revision_schedules_problem_id_fkey")
+  from_roadmap_problems_problem_id_fkey RoadmapProblem[] @relation("roadmap_problems_problem_id_fkey")
+  from_study_intervals_problem_id_fkey StudyInterval[] @relation("study_intervals_problem_id_fkey")
+  from_study_tasks_problem_id_fkey StudyTask[] @relation("study_tasks_problem_id_fkey")
+  from_user_notes_problem_id_fkey UserNote[] @relation("user_notes_problem_id_fkey")
+  from_user_problem_progress_problem_id_fkey UserProblemProgress[] @relation("user_problem_progress_problem_id_fkey")
+  @@map("problems")
+}
+
+model Profile {
+  user_id String @id(map: "profiles_pkey")
+  preferred_language String @default("Java")
+  daily_minutes Int @default(30)
+  leetcode_url String?
+  skill_level String @default("Foundations")
+  goal String @default("Implement DSA solutions independently and prepare for interviews")
+  rel_user_id User @relation("profiles_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "profiles_user_id_fkey")
+  @@map("profiles")
+}
+
+model QuestionAuthor {
+  problem_id String @id(map: "question_authors_pkey")
+  teacher_id String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_problem_id Problem @relation("question_authors_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "question_authors_problem_id_fkey")
+  rel_teacher_id User @relation("question_authors_teacher_id_fkey", fields: [teacher_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "question_authors_teacher_id_fkey")
+  @@map("question_authors")
+}
+
+model RevisionReview {
+  id String @id(map: "revision_reviews_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  problem_id String
+  rating Int
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_user_id RevisionSchedule @relation("revision_reviews_user_id_problem_id_fkey", fields: [user_id, problem_id], references: [user_id, problem_id], onDelete: Cascade, onUpdate: NoAction, map: "revision_reviews_user_id_problem_id_fkey")
+  @@map("revision_reviews")
+}
+
+model RevisionSchedule {
+  user_id String
+  problem_id String
+  due_at DateTime @default(now()) @db.Timestamptz(6)
+  review_count Int @default(0)
+  rel_problem_id Problem @relation("revision_schedules_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "revision_schedules_problem_id_fkey")
+  rel_user_id User @relation("revision_schedules_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "revision_schedules_user_id_fkey")
+  from_revision_reviews_user_id_problem_id_fkey RevisionReview[] @relation("revision_reviews_user_id_problem_id_fkey")
+  @@id([user_id, problem_id], map: "revision_schedules_pkey")
+  @@map("revision_schedules")
+}
+
+model RoadmapProblem {
+  roadmap_id String
+  section_id String
+  problem_id String
+  position Int @default(0)
+  rel_problem_id Problem @relation("roadmap_problems_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "roadmap_problems_problem_id_fkey")
+  rel_roadmap_id RoadmapSection @relation("roadmap_problems_roadmap_id_section_id_fkey", fields: [roadmap_id, section_id], references: [roadmap_id, id], onDelete: Cascade, onUpdate: NoAction, map: "roadmap_problems_roadmap_id_section_id_fkey")
+  @@id([roadmap_id, problem_id], map: "roadmap_problems_pkey")
+  @@unique([section_id, position], map: "roadmap_problems_section_id_position_key")
+  @@map("roadmap_problems")
+}
+
+model RoadmapSection {
+  id String @id(map: "roadmap_sections_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  roadmap_id String
+  title String
+  position Int @default(0)
+  rel_roadmap_id Roadmap @relation("roadmap_sections_roadmap_id_fkey", fields: [roadmap_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "roadmap_sections_roadmap_id_fkey")
+  from_roadmap_problems_roadmap_id_section_id_fkey RoadmapProblem[] @relation("roadmap_problems_roadmap_id_section_id_fkey")
+  @@unique([roadmap_id, id], map: "roadmap_sections_roadmap_id_id_key")
+  @@unique([roadmap_id, position], map: "roadmap_sections_roadmap_id_position_key")
+  @@map("roadmap_sections")
+}
+
+model Roadmap {
+  id String @id(map: "roadmaps_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  slug String @unique(map: "roadmaps_slug_key")
+  title String
+  description String @default("")
+  source_url String?
+  from_course_roadmaps_roadmap_id_fkey CourseRoadmap? @relation("course_roadmaps_roadmap_id_fkey")
+  from_import_jobs_roadmap_id_fkey ImportJob[] @relation("import_jobs_roadmap_id_fkey")
+  from_roadmap_sections_roadmap_id_fkey RoadmapSection[] @relation("roadmap_sections_roadmap_id_fkey")
+  @@map("roadmaps")
+}
+
+model Role {
+  name String @id(map: "roles_pkey")
+  from_users_role_fkey User[] @relation("users_role_fkey")
+  @@map("roles")
+}
+
+model StudyInterval {
+  id String @id(map: "study_intervals_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  problem_id String
+  started_at DateTime @default(now()) @db.Timestamptz(6)
+  ended_at DateTime? @db.Timestamptz(6)
+  seconds Int @default(0)
+  rel_problem_id Problem @relation("study_intervals_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "study_intervals_problem_id_fkey")
+  rel_user_id User @relation("study_intervals_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "study_intervals_user_id_fkey")
+  @@map("study_intervals")
+}
+
+model StudyPlan {
+  id String @id(map: "study_plans_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  period String
+  target Int
+  rel_user_id User @relation("study_plans_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "study_plans_user_id_fkey")
+  @@unique([user_id, period], map: "study_plans_user_id_period_key")
+  @@map("study_plans")
+}
+
+model StudyTask {
+  id String @id(map: "study_tasks_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  title String
+  due_at DateTime @db.Timestamptz(6)
+  completed_at DateTime? @db.Timestamptz(6)
+  problem_id String?
+  kind String @default("practice")
+  rel_problem_id Problem? @relation("study_tasks_problem_id_fkey", fields: [problem_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "study_tasks_problem_id_fkey")
+  rel_user_id User @relation("study_tasks_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "study_tasks_user_id_fkey")
+  @@map("study_tasks")
+}
+
+model SubmissionResult {
+  id String @id(map: "submission_results_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  submission_id String
+  case_position Int
+  is_hidden Boolean
+  verdict String
+  output String @default("")
+  rel_submission_id CodeSubmission @relation("submission_results_submission_id_fkey", fields: [submission_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "submission_results_submission_id_fkey")
+  @@unique([submission_id, case_position], map: "submission_results_submission_id_case_position_key")
+  @@map("submission_results")
+}
+
+model TopicPrerequisite {
+  topic_id String
+  prerequisite_id String
+  rel_prerequisite_id Topic @relation("topic_prerequisites_prerequisite_id_fkey", fields: [prerequisite_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "topic_prerequisites_prerequisite_id_fkey")
+  rel_topic_id Topic @relation("topic_prerequisites_topic_id_fkey", fields: [topic_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "topic_prerequisites_topic_id_fkey")
+  @@id([topic_id, prerequisite_id], map: "topic_prerequisites_pkey")
+  @@map("topic_prerequisites")
+}
+
+model Topic {
+  id String @id(map: "topics_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  slug String @unique(map: "topics_slug_key")
+  title String
+  description String @default("")
+  from_lessons_topic_id_fkey Lesson[] @relation("lessons_topic_id_fkey")
+  from_problems_topic_id_fkey Problem[] @relation("problems_topic_id_fkey")
+  from_topic_prerequisites_prerequisite_id_fkey TopicPrerequisite[] @relation("topic_prerequisites_prerequisite_id_fkey")
+  from_topic_prerequisites_topic_id_fkey TopicPrerequisite[] @relation("topic_prerequisites_topic_id_fkey")
+  @@map("topics")
+}
+
+model TutorConversation {
+  id String @id(map: "tutor_conversations_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  coach String
+  context_slug String @default("")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_user_id User @relation("tutor_conversations_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "tutor_conversations_user_id_fkey")
+  from_tutor_messages_conversation_id_fkey TutorMessage[] @relation("tutor_messages_conversation_id_fkey")
+  @@unique([user_id, coach, context_slug], map: "tutor_conversations_user_id_coach_context_slug_key")
+  @@map("tutor_conversations")
+}
+
+model TutorMessage {
+  id String @id(map: "tutor_messages_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  conversation_id String
+  role String
+  content String
+  origin String
+  created_at DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  rel_conversation_id TutorConversation @relation("tutor_messages_conversation_id_fkey", fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "tutor_messages_conversation_id_fkey")
+  @@map("tutor_messages")
+}
+
+model UserNote {
+  id String @id(map: "user_notes_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  user_id String
+  problem_id String?
+  title String @default("")
+  body String @default("")
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_problem_id Problem? @relation("user_notes_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_notes_problem_id_fkey")
+  rel_user_id User @relation("user_notes_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_notes_user_id_fkey")
+  @@unique([user_id, problem_id], map: "user_notes_user_id_problem_id_key")
+  @@map("user_notes")
+}
+
+model UserProblemProgress {
+  user_id String
+  problem_id String
+  status String @default("not_started")
+  verification String @default("manual")
+  confidence Int?
+  attempts Int @default(0)
+  wrong_attempts Int @default(0)
+  hint_count Int @default(0)
+  completed_at DateTime? @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_problem_id Problem @relation("user_problem_progress_problem_id_fkey", fields: [problem_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_problem_progress_problem_id_fkey")
+  rel_user_id User @relation("user_problem_progress_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_problem_progress_user_id_fkey")
+  @@id([user_id, problem_id], map: "user_problem_progress_pkey")
+  @@map("user_problem_progress")
+}
+
+model User {
+  id String @id(map: "users_pkey") @default(dbgenerated("(gen_random_uuid())::text"))
+  name String
+  email String @unique(map: "users_email_key")
+  password_hash String
+  role String @default("student")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  rel_role Role @relation("users_role_fkey", fields: [role], references: [name], onDelete: NoAction, onUpdate: NoAction, map: "users_role_fkey")
+  from_ai_usage_user_id_fkey AiUsage[] @relation("ai_usage_user_id_fkey")
+  from_assessment_attempts_user_id_fkey AssessmentAttempt[] @relation("assessment_attempts_user_id_fkey")
+  from_assignment_submissions_user_id_fkey AssignmentSubmission[] @relation("assignment_submissions_user_id_fkey")
+  from_audit_logs_actor_id_fkey AuditLog[] @relation("audit_logs_actor_id_fkey")
+  from_auth_sessions_user_id_fkey AuthSession[] @relation("auth_sessions_user_id_fkey")
+  from_bookmarks_user_id_fkey Bookmark[] @relation("bookmarks_user_id_fkey")
+  from_code_drafts_user_id_fkey CodeDraft[] @relation("code_drafts_user_id_fkey")
+  from_code_submissions_user_id_fkey CodeSubmission[] @relation("code_submissions_user_id_fkey")
+  from_courses_teacher_id_fkey Course[] @relation("courses_teacher_id_fkey")
+  from_enrollments_user_id_fkey Enrollment[] @relation("enrollments_user_id_fkey")
+  from_import_jobs_admin_id_fkey ImportJob[] @relation("import_jobs_admin_id_fkey")
+  from_integration_connections_created_by_fkey IntegrationConnection[] @relation("integration_connections_created_by_fkey")
+  from_interview_sessions_user_id_fkey InterviewSession[] @relation("interview_sessions_user_id_fkey")
+  from_notification_preferences_user_id_fkey NotificationPreference? @relation("notification_preferences_user_id_fkey")
+  from_profiles_user_id_fkey Profile? @relation("profiles_user_id_fkey")
+  from_question_authors_teacher_id_fkey QuestionAuthor[] @relation("question_authors_teacher_id_fkey")
+  from_revision_schedules_user_id_fkey RevisionSchedule[] @relation("revision_schedules_user_id_fkey")
+  from_study_intervals_user_id_fkey StudyInterval[] @relation("study_intervals_user_id_fkey")
+  from_study_plans_user_id_fkey StudyPlan[] @relation("study_plans_user_id_fkey")
+  from_study_tasks_user_id_fkey StudyTask[] @relation("study_tasks_user_id_fkey")
+  from_tutor_conversations_user_id_fkey TutorConversation[] @relation("tutor_conversations_user_id_fkey")
+  from_user_notes_user_id_fkey UserNote[] @relation("user_notes_user_id_fkey")
+  from_user_problem_progress_user_id_fkey UserProblemProgress[] @relation("user_problem_progress_user_id_fkey")
+  from_workspace_run_quota_user_id_fkey WorkspaceRunQuota? @relation("workspace_run_quota_user_id_fkey")
+  @@map("users")
+}
+
+model WorkspaceRunQuota {
+  user_id String @id(map: "workspace_run_quota_pkey")
+  window_start DateTime @db.Timestamptz(6)
+  used Int
+  rel_user_id User @relation("workspace_run_quota_user_id_fkey", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "workspace_run_quota_user_id_fkey")
+  @@map("workspace_run_quota")
+}

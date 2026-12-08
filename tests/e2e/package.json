@@ -1,0 +1,8 @@
+{
+  "name": "personal-lms-browser-checks",
+  "private": true,
+  "dependencies": {
+    "playwright": "1.57.0",
+    "axe-core": "4.11.4"
+  }
+}
